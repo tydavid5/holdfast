@@ -18,6 +18,11 @@ export interface CheckInput {
   toAddress: string;
   spentToday: number;
   confirmed: boolean;
+  // The wallet currently connected, for the jar's currency. An empty
+  // allowlist means only this wallet can receive withdrawals, so the
+  // check needs to know which address that is. Null or missing means
+  // no wallet is connected, and an empty allowlist then allows nobody.
+  connectedWalletAddress?: string | null;
 }
 
 export interface CheckResult {
@@ -36,13 +41,16 @@ export const DEFAULT_POLICY: Policy = {
 };
 
 export function normalizeAddress(addr: string): string {
-  return addr.trim().toLowerCase();
+  // Case and spacing do not change which wallet an address is. Nimiq
+  // addresses are often written in spaced groups, so the same address
+  // typed with or without those spaces must compare equal.
+  return addr.replace(/\s+/g, "").toLowerCase();
 }
 
 export function checkWithdrawal(policy: Policy, input: CheckInput): CheckResult {
   const amount = input.amount;
   const to = normalizeAddress(input.toAddress);
-  const allowlist = policy.allowlist.map(normalizeAddress);
+  const allowlist = policy.allowlist.map(normalizeAddress).filter(Boolean);
 
   if (!(amount > 0) || !Number.isFinite(amount)) {
     return {
@@ -68,8 +76,27 @@ export function checkWithdrawal(policy: Policy, input: CheckInput): CheckResult 
     };
   }
 
-  // An empty allowlist means only the user's own connected wallet.
-  if (allowlist.length > 0 && !allowlist.includes(to)) {
+  // An empty allowlist means only the user's own connected wallet can
+  // receive withdrawals, which is what the rules screen promises. It
+  // must never mean any address goes. With no wallet connected there
+  // is no own wallet to match, so the check fails closed.
+  if (allowlist.length === 0) {
+    const ownWallet = input.connectedWalletAddress
+      ? normalizeAddress(input.connectedWalletAddress)
+      : "";
+    if (!ownWallet || to !== ownWallet) {
+      return {
+        decision: "BLOCKED",
+        reason: ownWallet
+          ? `Your allowlist is empty, so only your own connected wallet can receive withdrawals. Address ${input.toAddress} is not that wallet.`
+          : "Your allowlist is empty, so only your own connected wallet can receive withdrawals, and no wallet is connected right now.",
+        rule: "allowlist",
+      };
+    }
+  } else if (!allowlist.includes(to)) {
+    // A non-empty allowlist is the whole list. The connected wallet
+    // gets no special pass here: if it is not on the list, it is
+    // blocked like any other address until the user adds it.
     return {
       decision: "BLOCKED",
       reason: `Address ${input.toAddress} is not on your allowlist, and new addresses need your approval first.`,

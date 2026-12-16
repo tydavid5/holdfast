@@ -110,9 +110,23 @@ try {
   );
   check("ledger records the block", text.includes("Withdrawal of 25 NIM to") && text.includes("over the per-withdrawal cap of 20"));
 
-  // Above-threshold withdrawal: 15 is above the confirm threshold of 10.
+  // Empty allowlist: only the connected wallet can receive, so a
+  // withdrawal to any other address is blocked even under the caps.
   await setInputInSection(page, "Withdraw", "Amount in NIM", "15");
   await setInputInSection(page, "Withdraw", "NQ...", "0x0000000000000000000000000000000000000002");
+  await clickButton(page, "Withdraw");
+  await sleep(800);
+  text = await bodyText(page);
+  check(
+    "empty allowlist blocks a non-wallet destination",
+    text.includes("only your own connected wallet can receive withdrawals"),
+  );
+  check("balance unchanged after allowlist block", text.includes("100 NIM"));
+
+  // Above-threshold withdrawal to the connected (demo) wallet itself:
+  // 15 is above the confirm threshold of 10.
+  await setInputInSection(page, "Withdraw", "Amount in NIM", "15");
+  await setInputInSection(page, "Withdraw", "NQ...", "NQ09 0000 0000 0000 0000 0000 0000 0000 0000");
   await clickButton(page, "Withdraw");
   await sleep(800);
   text = await bodyText(page);

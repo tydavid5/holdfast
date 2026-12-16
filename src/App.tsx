@@ -439,6 +439,12 @@ export default function App() {
       toAddress: to,
       spentToday: spent,
       confirmed,
+      // An empty allowlist means only the connected wallet can receive,
+      // so the check needs that wallet for the jar's currency. In demo
+      // mode this is the demo address, which keeps demo withdrawals
+      // under the same rule the screen promises.
+      connectedWalletAddress:
+        jar.currency === "NIM" ? wallet.address : wallet.evmAddress,
     });
     if (result.decision === "BLOCKED") {
       setStatus({ kind: "error", text: result.reason });
